@@ -1,0 +1,212 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TAOUZ WORKSHOP</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial;background:#edf4fc;color:#17324c}
+header{background:#07539a;color:white;text-align:center;padding:24px}
+header h1{direction:ltr;margin:0}
+nav{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;padding:15px}
+button{background:#0875c9;color:white;border:0;border-radius:9px;padding:13px;font-size:15px;cursor:pointer}
+main{max-width:950px;margin:auto;padding:12px}
+section{display:none;background:white;padding:20px;border-radius:14px;margin-bottom:15px}
+section.active{display:block}
+input,select,textarea{width:100%;padding:12px;margin:7px 0 13px;border:1px solid #c4d4e5;border-radius:8px;font-size:16px}
+label{font-weight:bold}
+.item{border:1px solid #d5e2ef;border-radius:10px;padding:13px;margin:10px 0;overflow-wrap:anywhere}
+h2{color:#07539a}
+small{color:#586d80}
+</style>
+</head>
+<body>
+<header>
+<h1>🔧 TAOUZ WORKSHOP 🚘</h1>
+<p>نظام إدارة ورشة السيارات</p>
+</header>
+<nav>
+<button onclick="show('customers')">👥 الزبائن والسيارات</button>
+<button onclick="show('repairs')">🔧 أوامر التصليح</button>
+<button onclick="show('accounts')">💰 الحسابات</button>
+<button onclick="show('backup')">💾 النسخ الاحتياطي</button>
+</nav>
+<main>
+<section id="customers" class="active">
+<h2>تسجيل الزبائن والسيارات</h2>
+<form id="customerForm">
+<label>اسم الزبون</label>
+<input id="customerName" required>
+<label>رقم الهاتف</label>
+<input id="phone" type="tel">
+<label>شركة السيارة</label>
+<select id="brand">
+<option>Volkswagen</option>
+<option>Audi</option>
+<option>Mercedes-Benz</option>
+<option>BMW</option>
+<option>Skoda</option>
+<option>SEAT</option>
+<option>Opel</option>
+<option>Toyota</option>
+<option>أخرى</option>
+</select>
+<label>موديل السيارة</label>
+<input id="model" required>
+<label>رقم اللوحة</label>
+<input id="plate" required>
+<label>رقم الهيكل VIN</label>
+<input id="vin">
+<button type="submit">حفظ الزبون والسيارة</button>
+</form>
+<h2>البحث</h2>
+<input id="search" placeholder="اسم الزبون أو رقم اللوحة" oninput="renderCustomers()">
+<div id="customerList"></div>
+</section>
+<section id="repairs">
+<h2>أمر تصليح جديد</h2>
+<form id="repairForm">
+<label>سيارة الزبون</label>
+<select id="repairCar" required></select>
+<label>وصف العطل</label>
+<textarea id="description" required></textarea>
+<label>التكلفة بالليرة السورية</label>
+<input id="cost" type="number" min="0" required>
+<label>الدفعة المقدمة</label>
+<input id="advance" type="number" min="0" value="0" required>
+<button type="submit">حفظ أمر التصليح</button>
+</form>
+<h2>سجل التصليحات</h2>
+<div id="repairList"></div>
+</section>
+<section id="accounts">
+<h2>حسابات الورشة</h2>
+<div id="summary"></div>
+<small>الحسابات أولية ولا تشمل المصاريف.</small>
+</section>
+<section id="backup">
+<h2>النسخ الاحتياطي</h2>
+<button onclick="exportBackup()">تنزيل نسخة احتياطية</button>
+<input type="file" id="backupFile" accept=".json">
+<button onclick="importBackup()">استعادة النسخة</button>
+<p>الاستعادة تستبدل البيانات الحالية.</p>
+</section>
+</main>
+<script>
+const KEY="taouz_workshop_v1";
+let data={customers:[],repairs:[]};
+try{
+const saved=JSON.parse(localStorage.getItem(KEY));
+if(saved&&Array.isArray(saved.customers)&&Array.isArray(saved.repairs))data=saved;
+}catch(e){alert("تعذر قراءة البيانات");}
+function el(id){return document.getElementById(id)}
+function save(){
+try{localStorage.setItem(KEY,JSON.stringify(data));}
+catch(e){alert("تعذر حفظ البيانات");}
+}
+function clean(s){
+return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function money(n){return Number(n||0).toLocaleString("ar-SY")+" ل.س";}
+function carName(c){return c.name+" — "+c.brand+" "+c.model+" — "+c.plate;}
+function show(id){
+document.querySelectorAll("section").forEach(s=>s.classList.remove("active"));
+el(id).classList.add("active");
+render();
+}
+el("customerForm").onsubmit=function(e){
+e.preventDefault();
+data.customers.push({
+id:crypto.randomUUID(),
+name:el("customerName").value.trim(),
+phone:el("phone").value.trim(),
+brand:el("brand").value,
+model:el("model").value.trim(),
+plate:el("plate").value.trim(),
+vin:el("vin").value.trim()
+});
+save();this.reset();render();
+alert("تم حفظ الزبون والسيارة");
+};
+function renderCustomers(){
+const q=el("search").value.trim().toLowerCase();
+const found=data.customers.filter(c=>
+c.name.toLowerCase().includes(q)||c.plate.toLowerCase().includes(q));
+el("customerList").innerHTML=found.length?found.map(c=>`
+<div class="item">
+<strong>${clean(c.name)}</strong>
+<p>${clean(c.brand)} ${clean(c.model)}</p>
+<p>اللوحة: ${clean(c.plate)}</p>
+<p>الهاتف: ${clean(c.phone)}</p>
+<small>VIN: ${clean(c.vin)}</small>
+</div>`).join(""):"لا توجد نتائج";
+}
+el("repairForm").onsubmit=function(e){
+e.preventDefault();
+const cost=Number(el("cost").value);
+const advance=Number(el("advance").value);
+if(!Number.isFinite(cost)||!Number.isFinite(advance)||cost<0||advance<0||advance>cost){
+alert("تأكد من المبالغ");return;
+}
+data.repairs.push({
+id:crypto.randomUUID(),
+carId:el("repairCar").value,
+description:el("description").value.trim(),
+cost,advance,
+date:new Date().toLocaleDateString("ar-SY")
+});
+save();this.reset();render();
+alert("تم حفظ أمر التصليح");
+};
+function render(){
+renderCustomers();
+el("repairCar").innerHTML=data.customers.map(c=>
+`<option value="${clean(c.id)}">${clean(carName(c))}</option>`
+).join("")||'<option value="">لا توجد سيارات</option>';
+el("repairList").innerHTML=data.repairs.length?data.repairs.map(r=>{
+const c=data.customers.find(x=>x.id===r.carId);
+return `<div class="item">
+<strong>${clean(c?carName(c):"سيارة غير موجودة")}</strong>
+<p>${clean(r.description)}</p>
+<p>التكلفة: ${money(r.cost)}</p>
+<p>الدفعة: ${money(r.advance)}</p>
+<p>المتبقي: ${money(r.cost-r.advance)}</p>
+<small>${clean(r.date)}</small>
+</div>`;
+}).join(""):"لا توجد أوامر تصليح";
+const total=data.repairs.reduce((s,r)=>s+r.cost,0);
+const paid=data.repairs.reduce((s,r)=>s+r.advance,0);
+el("summary").innerHTML=`
+<div class="item">السيارات: ${data.customers.length}</div>
+<div class="item">أوامر التصليح: ${data.repairs.length}</div>
+<div class="item">إجمالي الطلبات: ${money(total)}</div>
+<div class="item">المدفوع: ${money(paid)}</div>
+<div class="item">المتبقي: ${money(total-paid)}</div>`;
+}
+function exportBackup(){
+const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+const url=URL.createObjectURL(blob);
+const a=document.createElement("a");
+a.href=url;
+a.download="TAOUZ-backup.json";
+a.click();
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function importBackup(){
+const file=el("backupFile").files[0];
+if(!file){alert("اختر ملف النسخة الاحتياطية");return;}
+try{
+const obj=JSON.parse(await file.text());
+if(!obj||!Array.isArray(obj.customers)||!Array.isArray(obj.repairs))
+throw Error("ملف غير صحيح");
+if(!confirm("استبدال البيانات الحالية؟"))return;
+data=obj;save();render();
+alert("تمت الاستعادة");
+}catch(e){alert("تعذر استعادة الملف");}
+}
+render();
+</script>
+</body>
+</html>
